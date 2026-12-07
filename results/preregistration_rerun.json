@@ -1,0 +1,34 @@
+{
+  "version": 2,
+  "frozen_utc": "2026-12-04T14:16:00+00:00",
+  "data_sha256": "e03de4ee4ef4dc376ac6e04bf829673c6269e8eba5c60fa121640fa2f829504f",
+  "question": "Does adding the weather data source to the best weather-free baseline improve day-ahead (h = 24 h) hourly demand forecasts by a practically relevant margin?",
+  "baseline_rule": "lowest pilot RMSE among B_cal, B_lag, B_rel (2011 data only)",
+  "selected_baseline": "B_cal",
+  "test_period": "2012-01 .. 2012-12, 12 expanding-window monthly folds, 24 h purge gap",
+  "primary_metric": "RMSE of hourly counts over all scored 2012 hours",
+  "effect_size": "g = 100*(1 - RMSE_treatment/RMSE_A0), % relative RMSE reduction",
+  "primary_comparison": "A1 (B* + persistence weather) vs A0 (B*), HGB learner",
+  "family_for_holm": [
+    "A1",
+    "A2",
+    "A3",
+    "A4"
+  ],
+  "primary_test": "one-sided Diebold-Mariano, squared-error loss, Bartlett HAC lag 168, HLN correction h=24",
+  "secondary_tests": [
+    "exact Wilcoxon signed-rank on 12 monthly RMSE differences",
+    "moving-block bootstrap CI, block 168 h, B=2000",
+    "empirical placebo null: 20 day-permuted + 20 noise refits"
+  ],
+  "alpha": 0.05,
+  "sesoi_pct": 3.0,
+  "decision_rule": "practically significant if Holm-adjusted DM p < alpha, one-sided 95% lower bound of g > SESOI and g > 95th percentile of the placebo gains; negligible if 90% CI inside (-SESOI, SESOI); otherwise significant-within-placebo-range, significant-below-SESOI or inconclusive",
+  "hyperparameters": "fixed a priori, identical in all conditions (see common.make_hgb)",
+  "pilot_mde_pct": {
+    "mde_pct_vs_zero": 8.114503097274373,
+    "mde_pct_vs_sesoi": 11.114503097274373,
+    "mde_pct_fold_level": 12.739418536248285
+  },
+  "amends": "v1 (baseline fixed to B_lag without adequacy check; no placebo distribution)"
+}
