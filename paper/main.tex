@@ -1,0 +1,275 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{multirow}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit}
+\usepackage[hidelinks]{hyperref}
+\usepackage{balance}
+
+\newtheorem{proposition}{Proposition}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\F}{\mathcal{F}}
+
+\begin{document}
+
+\title{A Leakage-Controlled and Placebo-Calibrated Ablation Design for Testing Whether an Additional Data Source Improves Predictive Performance}
+
+\author{Kartheek~Budime%
+\thanks{K.~Budime is with [Department, Institution]. This manuscript was prepared as an undergraduate research assignment on experimental design for data-driven analysis.}%
+\thanks{Code, data-processing scripts, the frozen analysis plan and all raw results are provided with the submission (see the Reproducibility Statement).}}
+
+\maketitle
+
+\begin{abstract}
+Adding a data source to an analytical model is a common and often costly decision, yet the evidence offered for it is usually a single improvement in a validation score. This paper designs and executes an experiment that asks whether an additional source improves predictive performance by a margin that matters. The baseline is fixed by a rule applied to pilot data only; ablation conditions separate the information carried by the source from the mechanics of adding features; availability and temporal leakage controls are enforced; and conditions are compared with an autocorrelation-robust Diebold--Mariano test, a block bootstrap, a fold-level Wilcoxon test and an empirical placebo distribution, followed by a smallest effect size of interest and a cost condition. Applied to day-ahead hourly demand forecasting with the public Capital Bikeshare data, with weather as the candidate source, weather known at forecast time changed the root mean squared error by 0.3\% (95\% interval $-6.3$\% to 6.7\%), indistinguishable from placebo features, whereas perfectly known weather reduced it by 31.8\% (26.5\% to 36.9\%). A Monte Carlo study with a known effect showed that a naive paired $t$-test rejected a true null in 41\% of A/A replicates and the autocorrelation-robust test in 18\%, while adding the placebo criterion kept the rate near the nominal level. The value of a data source depends on the baseline, on the form in which the source is available at decision time and on refitting variability, all of which a credible ablation must control.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Ablation study, data leakage, Diebold--Mariano test, experimental design, forecast evaluation, incremental predictive value, placebo control, practical significance.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{O}{rganizations} routinely ask whether an extra data source, such as weather feeds, satellite imagery, mobility traces or a second sensor modality, would make an existing analytical model more accurate. The question has a direct economic side, because a new source must be licensed, integrated, monitored and maintained \cite{sculley2015hidden}, and a scientific side, because the reported benefit of a source is frequently the difference between two numbers produced by one train/test split. When such a difference is computed against a weak baseline, under a split that leaks future information, or without regard to the variability introduced by refitting a model, the conclusion can be wrong in either direction \cite{kaufman2012leakage,kapoor2023leakage,lipton2019troubling}.
+
+The machine learning literature offers mature tools for parts of this problem. Statistical tests for comparing learning algorithms have been studied for more than two decades \cite{dietterich1998approximate,nadeau2003inference,demsar2006statistical}, forecasting research has produced tests of equal predictive accuracy for dependent data \cite{diebold1995comparing,harvey1997testing,giacomini2006tests}, and the leakage literature has catalogued the ways in which information from the evaluation period enters training \cite{kaufman2012leakage,kapoor2023leakage,tashman2000out}. Feature-group importance and leave-one-covariate-out inference address the related question of how much a model relies on a set of inputs \cite{fisher2019all,lei2018distribution}. These pieces are rarely assembled into a single protocol for the specific decision of adopting a source, and three practical issues remain largely implicit in applied work: how the baseline is chosen, how the gain from information is separated from the gain or loss that any change of feature set produces in a flexible learner, and how statistical significance is turned into an adoption decision with costs attached.
+
+This paper designs such a protocol and runs it end to end on a public dataset, so that each element is shown at work rather than described. The application is day-ahead forecasting of hourly bike-sharing demand in Washington, DC \cite{fanaee2013event}, a setting in which weather is known to be associated with ridership \cite{gebhart2014impact,elassi2017effects} and therefore a natural candidate source. The contributions are as follows.
+\begin{itemize}
+\item We formulate the incremental value of a data source as an estimand, derive its decomposition into an information term, an approximation term and an estimation term, and use the decomposition to motivate a baseline-selection rule and placebo controls.
+\item We specify a complete ablation design with a pre-registered analysis plan, information-availability rules, forward-chaining validation with a purge gap, deliberate leakage probes, a family of statistical comparisons with multiplicity control, a smallest effect size of interest and explicit cost measures.
+\item We report the full experiment on the Capital Bikeshare data, including a protocol revision that the first run made necessary, and quantify how the measured value of weather changes with the baseline, with the form of the weather data and with leakage.
+\item We validate the statistical comparison by a Monte Carlo study with a known effect, measuring the false-positive rate and power of six testing procedures under the dependence structure of the application.
+\end{itemize}
+
+The remainder of this paper is organized as follows. Section~II reviews related work. Section~III formulates the problem and derives the quantities used by the design. Section~IV describes the experimental design, and Section~V reports the results. Section~VI discusses their implications, limitations and threats to validity, and Section~VII concludes.
+
+\section{Related Work}
+
+\subsection{Ablation and the Incremental Value of Inputs}
+Ablation, in which a component is removed and the change in performance recorded, is the standard device for attributing performance to parts of a model, and in multimodal learning it is the usual evidence that a modality earns its place \cite{baltrusaitis2019multimodal}. Feature-group importance measures the loss increase when a group of inputs is permuted in a fitted model \cite{fisher2019all}, whereas leave-one-covariate-out inference refits the model without the group and compares prediction errors \cite{lei2018distribution}. The second view is the relevant one for an adoption decision, because the deployed model would be retrained without the source rather than run with scrambled inputs. Ablations are, however, often reported without uncertainty and against baselines that received less tuning effort than the proposed model, a practice criticized in \cite{lipton2019troubling} and shown to matter empirically by benchmark-variance studies \cite{bouthillier2021accounting}.
+
+\subsection{Statistical Comparison of Predictive Models}
+For independent data, Dietterich compared tests for the difference between two classifiers and identified the inflated type~I error of resampled $t$-tests \cite{dietterich1998approximate}, which led to the variance correction of Nadeau and Bengio \cite{nadeau2003inference}; Dem\v{s}ar recommended non-parametric tests across data sets \cite{demsar2006statistical}. Bates \textit{et al.} showed that cross-validation estimates the average error over training sets rather than the error of the fitted model, and that naive standard errors are too small \cite{bates2024cross}. For time-ordered data, Diebold and Mariano proposed a test of equal expected loss based on the loss differential with an autocorrelation-robust variance \cite{diebold1995comparing}, typically a Newey--West estimator \cite{newey1987simple}, and Harvey \textit{et al.} added a small-sample correction \cite{harvey1997testing}. West showed that estimated parameters add a term to the asymptotic variance \cite{west1996asymptotic}, Clark and West showed that the test is undersized for nested models \cite{clark2007approximately}, and Giacomini and White reframed the comparison as conditional on the estimation scheme \cite{giacomini2006tests}. Block bootstraps provide interval estimates under dependence \cite{kunsch1989jackknife}.
+
+\subsection{Leakage and Temporal Validation}
+Kaufman \textit{et al.} defined leakage as the use of information that would not be available at prediction time and described target, feature and split leakage \cite{kaufman2012leakage}. Kapoor and Narayanan traced reproducibility failures in many applied fields to such errors \cite{kapoor2023leakage}. For forecasting, out-of-sample evaluation with a rolling or expanding origin is the accepted standard \cite{tashman2000out}; shuffled $K$-fold cross-validation can be valid for purely autoregressive models with uncorrelated errors \cite{bergmeir2018note,bergmeir2012use} but not in general, and comparisons of estimation schemes on real series favour blocked or forward schemes \cite{cerqueira2020evaluating,roberts2017cross}. Tuning or selecting a model on the evaluation data biases the error estimate even when the split itself is sound \cite{varma2006bias}.
+
+\subsection{Practical Significance, Pre-registration and Cost}
+Equivalence testing through two one-sided tests \cite{schuirmann1987comparison} lets an analyst conclude that an effect is too small to matter, given a smallest effect size of interest (SESOI) \cite{lakens2017equivalence}. Pre-registration separates confirmatory from exploratory analysis \cite{nosek2018preregistration}, and online experimentation practice uses A/A tests, in which both arms are identical, to check that the analysis pipeline produces nominal false-positive rates \cite{kohavi2020trustworthy}. The economic value of weather information has been studied as a decision problem in which a forecast is worth what it changes in the user's actions \cite{katz1997economic}, and computational cost has been argued to be a first-class evaluation criterion \cite{schwartz2020green}. Point-forecast evaluation also requires that the loss match the functional being forecast; squared error elicits the mean \cite{gneiting2011making}.
+
+\subsection{Gap}
+Prior work supplies tests, leakage taxonomies and equivalence logic, but applied evaluations of a new data source usually report a single validation gain against a baseline chosen informally, ignore the variability that refitting a flexible model with a different feature set introduces, and leave practical relevance and cost to the reader. The present work combines these elements into one protocol for the adoption decision, adds a baseline-selection rule and a placebo distribution motivated by an explicit decomposition of the measured gain, and checks the size and power of the resulting comparison by simulation under the dependence structure of the application.
+
+\section{Problem Formulation}
+
+\subsection{Information Sets and Leakage}
+Let $Y_t$ be the quantity to be predicted at time $t$, and let a forecast be issued at origin $o=t-h$ with lead time $h$. Denote by $\F_{o}$ the information available at the origin. The baseline uses features $B_t$ and the candidate source contributes $S_t$. A feature is \emph{admissible} if it is $\F_{t-h}$-measurable, and any inadmissible feature constitutes leakage in the sense of \cite{kaufman2012leakage}. The definition covers target leakage (a component of $Y_t$ used as input), availability leakage (a lag shorter than $h$) and split leakage (training on observations later than the evaluated ones). It also makes explicit that the same physical variable may enter in admissible and inadmissible versions: weather observed at $t$ is inadmissible at $h=24$ h, whereas weather observed at $t-h$, a persistence forecast, is admissible.
+
+\subsection{Incremental Value as an Estimand}
+Under squared loss, the risk of the best predictor based on information $I$ is $R(I)=\E[(Y-\E[Y\mid I])^2]=\E[\Var(Y\mid I)]$. The oracle incremental value of $S$ given $B$ is
+\begin{equation}
+\begin{split}
+V(S\mid B) &= R(B)-R(B,S)\\
+&= \E\big[\Var\big(\E[Y\mid B,S]\mid B\big)\big] \ge 0,
+\end{split}
+\label{eq:oracle}
+\end{equation}
+which follows from the law of total variance applied conditionally on $B$, namely $\Var(Y\mid B)=\E[\Var(Y\mid B,S)\mid B]+\Var(\E[Y\mid B,S]\mid B)$. The value is zero if and only if $\E[Y\mid B,S]=\E[Y\mid B]$ almost surely, that is, if $Y$ is mean-independent of $S$ given $B$. Equation \eqref{eq:oracle} is the information-theoretic null of the experiment.
+
+An analyst never observes \eqref{eq:oracle}. A learner trained on $n$ observations returns $\hat f_I$ with risk $R(\hat f_I)=R(I)+A_I+E_I$, where $A_I\ge 0$ is the approximation error of the model class and $E_I\ge 0$ the estimation error. The measured gain therefore decomposes as
+\begin{equation}
+\begin{split}
+\hat\Delta &= R(\hat f_B)-R(\hat f_{B,S})\\
+&= V(S\mid B) + (A_B-A_{B,S}) + (E_B-E_{B,S}).
+\end{split}
+\label{eq:decomp}
+\end{equation}
+The second term is non-zero whenever the baseline model is misspecified and adding columns changes how well the class can approximate $\E[Y\mid B]$, which a flexible learner may do even when $S$ is pure noise. The third term is typically negative, because more inputs mean more parameters to estimate. For ordinary least squares with $p$ Gaussian regressors and noise variance $\sigma^2$, the expected prediction error at a new point is $\sigma^2\{1+\E[x_0^\top(X^\top X)^{-1}x_0]\}=\sigma^2\{1+p/(n-p-1)\}$, using $\E[(X^\top X)^{-1}]=\Sigma^{-1}/(n-p-1)$ for the inverse Wishart distribution. Adding $k$ irrelevant regressors raises it by
+\begin{equation}
+\sigma^2\left[\frac{p+k}{n-p-k-1}-\frac{p}{n-p-1}\right] > 0 .
+\label{eq:ols}
+\end{equation}
+With $n\approx 10^4$, $p=8$ and $k=5$, the increase is about $5\times10^{-4}\sigma^2$, which is negligible. For tree ensembles no comparable expression exists, and the change in $A_I+E_I$ caused by a different feature set can be much larger (Section~V-C). Two design consequences follow from \eqref{eq:decomp}. The baseline should be the best admissible model without $S$, so that the approximation term cannot masquerade as information. The distribution of $\hat\Delta$ under sources that carry no information but match $S$ in dimension and persistence should be measured directly, because theory does not give it for flexible learners.
+
+\subsection{Effect Size and Hypotheses}
+Results are reported as the relative reduction in root mean squared error (RMSE),
+\begin{equation}
+g = 100\left(1-\frac{\mathrm{RMSE}_{T}}{\mathrm{RMSE}_{B}}\right)\ \%,
+\label{eq:gain}
+\end{equation}
+where $T$ denotes the treatment condition. RMSE is the appropriate loss because the target functional is the conditional mean \cite{gneiting2011making}. The confirmatory hypotheses are $H_0\colon g\le 0$ against $H_1\colon g>0$ for statistical significance, and the practical claim $g>\delta$ for a SESOI $\delta$. Equivalence is concluded when the 90\% interval for $g$ lies within $(-\delta,\delta)$, which corresponds to two one-sided tests at level 0.05 \cite{schuirmann1987comparison,lakens2017equivalence}. The SESOI was fixed at $\delta=3$\% before the test data were analysed, as the smallest improvement that would justify operating an additional data pipeline for a demand-planning model.
+
+\subsection{Test Statistic and Interval}
+Let $e_{B,t}$ and $e_{T,t}$ be the forecast errors over $n$ test hours and $d_t=e_{B,t}^2-e_{T,t}^2$, so that $d_t>0$ favours the treatment. The Diebold--Mariano statistic with a Bartlett-kernel long-run variance \cite{diebold1995comparing,newey1987simple} is
+\begin{equation}
+\mathrm{DM} = \frac{\bar d}{\sqrt{\hat\sigma^2_{\mathrm{LR}}/n}},\quad
+\hat\sigma^2_{\mathrm{LR}} = \hat\gamma_0 + 2\sum_{k=1}^{L}\Big(1-\frac{k}{L+1}\Big)\hat\gamma_k ,
+\label{eq:dm}
+\end{equation}
+where $\hat\gamma_k$ is the lag-$k$ sample autocovariance of $d_t$ and $L$ is the truncation lag. The Harvey--Leybourne--Newbold correction multiplies DM by $\sqrt{(n+1-2h+h(h-1)/n)/n}$ and refers the result to a $t_{n-1}$ distribution \cite{harvey1997testing}. With hourly data and strong daily and weekly cycles, $L=168$ was used rather than the conventional $h-1$. Intervals for $g$ are obtained from a moving-block bootstrap \cite{kunsch1989jackknife} with one-week blocks in which $e_{B}$ and $e_{T}$ are resampled jointly, so that the pairing is preserved.
+
+The statistic in \eqref{eq:dm} treats the two fitted models as fixed. When the models are re-estimated on a finite sample, the randomness of the estimates contributes a further variance component \cite{west1996asymptotic}, and the test then answers the conditional question of whether these particular fitted models differ \cite{giacomini2006tests}. The adoption question concerns the source, averaged over the training samples the analyst might have had, which is the quantity cross-validation estimates \cite{bates2024cross}. The design therefore adds two procedures that capture refit variability. The first is a Wilcoxon signed-rank test \cite{wilcoxon1945individual} on the monthly RMSE differences, each month being a separate refit. The second is a placebo criterion. Let $G_0$ be the treatment gain and $G_1,\dots,G_K$ the gains of $K$ uninformative sources refitted in the same way. If the treatment source carries no information and is exchangeable with the placebos, then
+\begin{equation}
+\Pr\Big(G_0>\max_{1\le k\le K}G_k\Big)\le \frac{1}{K+1},
+\label{eq:rank}
+\end{equation}
+so a rank test with $K=19$ has level 0.05 exactly. In the application the placebos (day-permuted weather and persistent noise) match the source in dimension, marginal distribution and persistence but are not exactly exchangeable with it, so the criterion is used as a conjunct of the decision rule, requiring the observed gain to exceed the 95th percentile of the pooled placebo gains, rather than as a stand-alone test.
+
+\subsection{Decision Rule and Power}
+Let $\ell$ and $u$ be the 5th and 95th percentiles of the bootstrap distribution of $g$, let $p_{\mathrm{Holm}}$ be the Holm-adjusted \cite{holm1979simple} one-sided DM $p$-value within the confirmatory family, and let $q_{95}$ be the 95th percentile of the placebo gains. A source is declared \emph{practically significant} if $p_{\mathrm{Holm}}<0.05$, $\ell>\delta$ and $\hat g>q_{95}$; \emph{negligible} if $-\delta<\ell$ and $u<\delta$; \emph{significant but within the placebo range} or \emph{significant but below the SESOI} if only the first condition holds; and \emph{inconclusive} otherwise. Adoption additionally requires the cost condition of Section~IV-H. The minimum detectable effect at level $\alpha$ and power $1-\beta$ is
+\begin{equation}
+\mathrm{MDE} = (z_{1-\alpha}+z_{1-\beta})\,\mathrm{SE}(\hat g),
+\label{eq:mde}
+\end{equation}
+with $\mathrm{SE}(\hat g)$ projected from the pilot by $\sqrt{n_{\mathrm{pilot}}/n_{\mathrm{test}}}$; the criterion $\ell>\delta$ attains 80\% power only when the true gain exceeds $\delta+\mathrm{MDE}$.
+
+\section{Experimental Design}
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize, >=Stealth,
+  stage/.style={draw, rounded corners=2pt, align=left, inner sep=4pt, text width=3.55cm, minimum height=2.55cm, fill=#1},
+  stage/.default=white,
+  lab/.style={font=\footnotesize\bfseries, anchor=south west, inner sep=1pt}]
+\node[stage=blue!6] (s0) {\textit{Pilot, 2011 only}\\[1pt]
+  $\bullet$ candidate baselines without $S$\\
+  $\bullet$ select $B^\ast$ = lowest pilot RMSE\\
+  $\bullet$ paired variance $\rightarrow$ MDE\\
+  $\bullet$ freeze plan, SESOI, data hash};
+\node[stage=orange!8, right=0.32cm of s0] (s1) {\textit{Test year 2012}\\[1pt]
+  $\bullet$ 12 expanding monthly folds\\
+  $\bullet$ 24-h purge, admissible features\\
+  $\bullet$ A0--A4, sweep $S(k)$\\
+  $\bullet$ leakage probes L1--L3};
+\node[stage=teal!8, right=0.32cm of s1] (s2) {\textit{Inference}\\[1pt]
+  $\bullet$ DM--HAC--HLN, Holm\\
+  $\bullet$ block bootstrap interval\\
+  $\bullet$ Wilcoxon on folds\\
+  $\bullet$ placebo $q_{95}$ (40 refits)};
+\node[stage=red!6, right=0.32cm of s2] (s3) {\textit{Decision}\\[1pt]
+  $\bullet$ $p_{\mathrm{Holm}}<0.05$\\
+  $\bullet$ lower bound $\ell>\delta=3\%$\\
+  $\bullet$ $\hat g>q_{95}$ of placebos\\
+  $\bullet$ net benefit $>0$ after cost};
+\node[lab] at (s0.north west) {Stage 0};
+\node[lab] at (s1.north west) {Stage 1};
+\node[lab] at (s2.north west) {Stage 2};
+\node[lab] at (s3.north west) {Stage 3};
+\foreach \a/\b in {s0/s1,s1/s2,s2/s3} \draw[->, thick] (\a.east) -- (\b.west);
+% information timeline
+\begin{scope}[yshift=-2.35cm, xshift=-1.9cm]
+\fill[blue!10] (0,0) rectangle (9.0,0.42);
+\fill[red!10] (9.0,0) rectangle (13.4,0.42);
+\draw[->] (0,0) -- (16.4,0) node[right] {time};
+\draw (9.0,-0.08) -- (9.0,0.5) node[above] {origin $o=t-24$ h};
+\draw (13.4,-0.08) -- (13.4,0.5) node[above] {target hour $t$};
+\node[align=center] at (4.5,-0.5) {admissible: calendar, demand lags $\le o$,\\ weather observed at origin (A1)};
+\node[align=center] at (11.2,-0.5) {inadmissible: weather at $t$ (A2),\\ lags of 1--2 h (L2)};
+\node[align=center] at (15.0,-0.5) {at $t$: casual and\\ registered counts (L1)};
+\end{scope}
+\end{tikzpicture}
+\caption{Experimental protocol. The test year is not used until the analysis plan is frozen in Stage~0. The lower strip shows the information available at the forecast origin for a target hour $t$ and where each condition and leakage probe sits relative to it.}
+\label{fig:protocol}
+\end{figure*}
+
+The protocol is summarized in Fig.~\ref{fig:protocol}. It consists of a pilot stage on the first year, a confirmatory stage on the second year, an inference stage and a decision stage.
+
+\subsection{Data}
+The Capital Bikeshare hourly data set \cite{fanaee2013event}, distributed by the UCI Machine Learning Repository under a CC~BY~4.0 license, contains 17{,}379 hourly records for 2011--2012 with rental counts split into casual and registered users, calendar fields and weather variables derived from a single public weather service (TABLE~\ref{tab:data}). The archive used here has SHA-256 checksum beginning \texttt{b70182d0}. Because 2011--2012 contains 17{,}544 hours, 165 hours (0.9\%) are absent, mostly during outages such as Hurricane Sandy in October~2012. The series was re-indexed onto a complete hourly grid so that a lag of $k$ rows is always a lag of $k$ hours; missing hours were left missing, never scored, and enter lag features as missing values. Calendar fields were rebuilt from the timestamp. The weather variables are released normalized by fixed physical maxima (for example, temperature divided by 41\,$^\circ$C); this constant scaling carries no information from the test period and was retained. The data are an aggregate of one city, one operator and two years, during which the system grew strongly, so absolute error levels do not transfer to other systems.
+
+\begin{table}[!t]
+\caption{Variables, Roles and Availability at a 24-h Origin}
+\label{tab:data}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{L{2.75cm}L{2.45cm}L{2.45cm}}
+\toprule
+Variable(s) & Role & Admissible at $o=t-24$ h \\
+\midrule
+\texttt{cnt} & target (hourly rentals) & lags $\ge 24$ h only \\
+\texttt{casual}, \texttt{registered} & components of target & no (probe L1) \\
+hour, weekday, working day, holiday, month, season terms, trend & calendar block & yes (known in advance) \\
+lags 24, 48, 168, 336 h; 24-h and 168-h means at $o$ & demand-history block & yes \\
+weather situation, temperature, feels-like temperature, humidity, wind speed & candidate source $S$ & at $o$: yes (A1); at $t$: no (A2) \\
+\bottomrule
+\multicolumn{3}{p{7.9cm}}{\footnotesize Season enters as the sine and cosine of the day of year. Lags shorter than 24 h are used only by probe L2.}
+\end{tabular}
+\end{table}
+
+\subsection{Task}
+The task is to forecast the rental count of each hour of 2012 from information available 24~h earlier, a horizon relevant to the overnight repositioning of bicycles. Each hour is scored once. A 24-h horizon was chosen because it separates the admissible and inadmissible forms of weather cleanly, whereas at a 1-h horizon recent demand already reflects current weather.
+
+\subsection{Baseline Selection}
+Three admissible baselines without weather were compared on six expanding-window monthly folds covering July to December 2011: calendar only ($B_{\mathrm{cal}}$), calendar plus raw demand lags ($B_{\mathrm{lag}}$), and calendar plus level-normalized lags with the trailing one-week mean as a Poisson exposure ($B_{\mathrm{rel}}$). The rule was to adopt the candidate with the lowest pilot RMSE as the reference $B^\ast$. A seasonal naive forecast (same hour one week earlier) was computed as a sanity reference but was not a candidate. The rule was added after the first version of the protocol had fixed $B_{\mathrm{lag}}$ by judgement; Section~VI-D reports this revision and its consequences.
+
+\subsection{Ablation Conditions}
+TABLE~\ref{tab:conditions} lists the conditions. A1 is the deployable treatment and the primary comparison. A2 measures the value of perfect weather knowledge and therefore bounds the value of any weather forecast product. A3 and A4 are controls with no information: A3 assigns to each day the weather of a randomly chosen other day, preserving marginal distributions, the diurnal shape and dimensionality, and A4 adds five AR(1) series with lag-one correlation 0.97, matching dimensionality and persistence. Each control was refitted with 20 seeds, giving 40 placebo gains. The sensitivity conditions $S(k)$ replace oracle weather by a synthetic forecast with persistent errors whose scale $k$ corresponds to a 1\,$^\circ$C temperature error at $k=1$, together with proportional errors in humidity and wind speed and a probability $\min(0.1k,0.6)$ of a wrong weather category. This emulation is documented synthetic data, used only to trace how the value of weather declines with forecast error.
+
+\begin{table}[!t]
+\caption{Ablation Conditions}
+\label{tab:conditions}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lL{3.55cm}L{3.3cm}}
+\toprule
+ID & Features & Purpose \\
+\midrule
+A0 & $B^\ast$ & reference \\
+A1 & $B^\ast$ + weather at origin & deployable treatment (primary) \\
+A2 & $B^\ast$ + weather at target hour & upper bound, perfect forecast \\
+A3 & $B^\ast$ + day-permuted weather & negative control, 20 seeds \\
+A4 & $B^\ast$ + 5 AR(1) noise series & placebo, 20 seeds \\
+$S(k)$ & $B^\ast$ + noisy oracle weather & forecast-quality sensitivity \\
+L1--L3 & see TABLE~\ref{tab:leak} & leakage probes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Leakage Controls}
+Seven controls were applied. (i) Every feature was constructed from an explicit availability time and checked against $\F_{t-24}$. (ii) Validation used 12 expanding-window folds, one per month of 2012, so that every model was trained only on data preceding its test month. (iii) A 24-h purge gap separated the last training target from the first test target. (iv) All preprocessing, including imputation, scaling and one-hot encoding, was fitted inside the training fold. (v) Hyperparameters were fixed before any data were seen and were identical across conditions, which removes model selection on test data \cite{varma2006bias}. (vi) The analysis plan was written to a time-stamped file with a hash of the data before the test year was evaluated. (vii) Three deliberately wrong designs were run only to measure their optimism: L1 adds the same-hour casual and registered counts, whose sum is the target; L2 adds 1-h and 2-h demand lags in a 24-h task; and L3 replaces forward chaining by shuffled 5-fold cross-validation.
+
+\subsection{Learners}
+The primary learner is histogram-based gradient boosting \cite{friedman2001greedy} with Poisson loss, learning rate 0.05, 500 iterations, at most 31 leaves, a minimum of 20 samples per leaf and $L_2$ penalty 1.0, without early stopping, as implemented in scikit-learn \cite{pedregosa2011scikit}. A ridge regression \cite{hoerl1970ridge} on $\log(1+y)$ with an hour-by-working-day interaction and penalty 1.0 serves as a second learner, to check whether conclusions depend on model flexibility.
+
+\subsection{Statistical Comparison}
+The primary test is the one-sided DM statistic \eqref{eq:dm} with the Harvey--Leybourne--Newbold correction, applied to all 8{,}734 scored hours of 2012, for the HGB learner and the family $\{$A1, A2, A3, A4$\}$ against A0 with Holm adjustment. Secondary analyses are the moving-block bootstrap interval for $g$ (2{,}000 resamples, 168-h blocks), the exact Wilcoxon signed-rank test on the 12 monthly RMSE differences, the placebo rank criterion \eqref{eq:rank}, and, for comparison only, a naive paired $t$-test that treats hourly loss differentials as independent.
+
+\subsection{Cost Measures}
+Computational cost was measured as the single-thread fitting time summed over the 12 folds and the prediction latency per 1{,}000 rows. Data cost was recorded as the number of variables and records the source adds per year. Acquisition and engineering costs cannot be measured on a public data set, so they enter through a break-even condition. If $c_e$ is the monetary value of one unit reduction in hourly RMSE sustained over $N_h$ forecast hours, the source is worth adopting only if
+\begin{equation}
+c_e\,N_h\,\ell_{\Delta} > C_{\mathrm{acq}}+C_{\mathrm{eng}}+C_{\mathrm{comp}},
+\label{eq:cost}
+\end{equation}
+where $\ell_{\Delta}$ is the lower confidence bound of the absolute RMSE reduction and the right-hand side collects licensing, integration and maintenance, and compute costs.
+
+\subsection{Simulation Study}
+To check the size and power of the comparison under the dependence structure of the application, synthetic counts were generated on the real 2011--2012 calendar as $Y_t\sim\mathrm{Poisson}(\mu_t)$ with
+\begin{equation}
+\begin{split}
+\log\mu_t &= m(\mathrm{hr}_t,\mathrm{wd}_t) + 0.35\cos\!\big(\tfrac{2\pi(d_t-200)}{365.25}\big)\\
+&\quad + 0.45\,\mathrm{yr}_t + \beta w_t + u_t ,
+\end{split}
+\label{eq:dgp}
+\end{equation}
+where $m$ is the 2011 mean of $\log(1+\texttt{cnt})$ by hour and working day, $d_t$ is the day of year, $w_t$ is a standardized AR(1) weather variable with lag-one correlation 0.98, and $u_t$ is an AR(1) demand shock with correlation 0.90 and standard deviation 0.30. Ridge models were evaluated on the same 12 monthly folds. In the A/A setting both arms add five independent persistent noise series, so the null of equal expected accuracy holds exactly; in the nested setting the treatment adds $w_t$ with $\beta\in\{0,0.02,\dots,0.12\}$. Each setting used 300 replicates (Monte Carlo standard error 1.3 points at a 5\% rate), and the placebo-calibrated procedures used 200 replicates with $K=19$ placebo refits each.
+
+\subsection{Implementation}
+All experiments were conducted on an Intel Core Ultra~7 255H processor (16 logical cores) with 30~GB of RAM, running Fedora Linux~44 with Python~3.14.7, scikit-learn~1.9.1, NumPy~2.5.5, SciPy~1.18.1, pandas~3.1.2, joblib~1.6.0 and Matplotlib~3.11.2. Folds were fitted in parallel with one thread each. The pilot required about 7~s, the confirmatory stage 5--7~min and the simulation study about 11~min of wall-clock time; a clean re-run reproduced every reported number exactly.
+
+\balance
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
