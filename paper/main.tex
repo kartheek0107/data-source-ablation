@@ -268,6 +268,185 @@ where $m$ is the 2011 mean of $\log(1+\texttt{cnt})$ by hour and working day, $d
 \subsection{Implementation}
 All experiments were conducted on an Intel Core Ultra~7 255H processor (16 logical cores) with 30~GB of RAM, running Fedora Linux~44 with Python~3.14.7, scikit-learn~1.9.1, NumPy~2.5.5, SciPy~1.18.1, pandas~3.1.2, joblib~1.6.0 and Matplotlib~3.11.2. Folds were fitted in parallel with one thread each. The pilot required about 7~s, the confirmatory stage 5--7~min and the simulation study about 11~min of wall-clock time; a clean re-run reproduced every reported number exactly.
 
+\section{Results}
+
+\subsection{Pilot, Baseline Selection and Power}
+On the 4{,}395 pilot hours, the calendar-only baseline achieved an RMSE of 71.05 rentals per hour, against 79.76 for raw lags, 79.63 for level-normalized lags and 86.25 for the seasonal naive forecast, so the rule selected $B^\ast=B_{\mathrm{cal}}$. That demand history does not help a tree ensemble at a 24-h horizon is less surprising than it first appears: yesterday's demand carries yesterday's weather, and the strong growth of the system pushes lagged counts outside the range seen in training, where trees cannot extrapolate. In the pilot, persistence weather increased the RMSE of $B^\ast$ by 10.1\%, with monthly gains between $-39.5$\% and 13.0\%. The bootstrap standard error of the gain was 4.6 points, which projects to 3.3 points for the 8{,}734 test hours and, by \eqref{eq:mde}, to an MDE of 8.1\% against zero and of 11.1\% for the criterion $\ell>\delta$. The confirmatory year was therefore powered to certify large gains, such as that of perfect weather, but not gains of the order of the SESOI, a limitation stated in the plan before the test data were used.
+
+\subsection{Confirmatory Comparison}
+TABLE~\ref{tab:main} reports the confirmatory results. On the test year the reference model A0 reached an RMSE of 91.19 (mean absolute error 56.06), compared with 103.99 for the seasonal naive and 128.45 for the daily naive forecast. Adding persistence weather (A1) changed the RMSE to 90.90, a gain of 0.3\% whose 95\% interval runs from $-6.3$\% to 6.7\%; the DM test, the Wilcoxon test and the placebo rank all agree that this is no evidence of improvement, and the interval is too wide to conclude equivalence, so the decision is \emph{inconclusive}. Oracle weather (A2) reduced the RMSE to 62.16, a gain of 31.8\% (26.5\% to 36.9\%), improved every one of the 12 months and exceeded all 40 placebo gains, meeting every criterion of the decision rule. Both controls produced negative point gains, as \eqref{eq:ols} predicts on average for uninformative inputs.
+
+\begin{table*}[!t]
+\caption{Confirmatory Comparison Against A0 on the 2012 Test Year (8,734 Hours)}
+\label{tab:main}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrcrrrrcl}
+\toprule
+Learner & Condition & RMSE & $g$ (\%) & 95\% CI of $g$ & $p_{\mathrm{DM}}$ & $p_{\mathrm{Holm}}$ & $p_{\mathrm{W}}$ & $p_{\mathrm{plc}}$ & Folds & Decision \\
+\midrule
+HGB & A1 persistence weather & 90.90 & 0.32 & [$-6.25$, 6.71] & 0.461 & 1.000 & 0.285 & 0.293 & 7/12 & inconclusive \\
+HGB & A2 oracle weather & 62.16 & \textbf{31.84} & [26.49, 36.87] & $<10^{-4}$ & $<10^{-4}$ & $<10^{-3}$ & 0.024 & 12/12 & practically significant \\
+HGB & A3 permuted weather & 92.45 & $-1.38$ & [$-5.99$, 2.56] & 0.738 & 1.000 & 0.633 & 0.537 & 5/12 & inconclusive \\
+HGB & A4 noise & 94.32 & $-3.43$ & [$-9.14$, 0.43] & 0.921 & 1.000 & 0.968 & 0.829 & 2/12 & inconclusive \\
+\midrule
+Ridge & A1 persistence weather & 112.92 & 1.08 & [$-0.26$, 2.46] & 0.059 & -- & 0.076 & -- & 7/12 & negligible (equivalent) \\
+Ridge & A2 oracle weather & 103.64 & 9.21 & [2.47, 16.00] & 0.003 & -- & 0.001 & -- & 10/12 & practically significant \\
+\bottomrule
+\multicolumn{11}{p{16.6cm}}{\footnotesize Reference RMSE of A0: 91.19 (HGB) and 114.15 (ridge). $g$: relative RMSE reduction \eqref{eq:gain}; $p_{\mathrm{DM}}$: one-sided Diebold--Mariano with HAC variance and HLN correction; $p_{\mathrm{Holm}}$: Holm-adjusted over the HGB family; $p_{\mathrm{W}}$: exact Wilcoxon signed-rank on 12 monthly RMSE differences; $p_{\mathrm{plc}}$: rank of $g$ among 40 placebo gains, $(1+\#\{G_k\ge g\})/41$, whose minimum attainable value is 0.024; Folds: months in which the treatment had lower RMSE. Ridge rows use unadjusted $p_{\mathrm{DM}}$; the placebo distribution was generated with HGB only.}
+\end{tabular}
+\end{table*}
+
+The ridge learner reached the same qualitative conclusions with different magnitudes. Its baseline was 25\% worse than that of HGB, persistence weather was declared negligible because its 90\% interval $[-0.06, 2.24]$ lies inside $\pm3$\%, and oracle weather improved it by 9.2\% rather than 31.8\%. The smaller oracle gain reflects the linear model's inability to represent the non-monotone relation between temperature and ridership, which illustrates the approximation term of \eqref{eq:decomp}: the value of a source is a property of the source and the learner together. The ridge row for A1 also illustrates the hazard of ignoring dependence, since the naive paired $t$-test gives $p=1.6\times10^{-4}$ for a difference that the DM and Wilcoxon tests do not support.
+
+\subsection{Placebo Distribution and Monthly Variation}
+Fig.~\ref{fig:placebo}(a) shows the 40 placebo gains. They have mean $-1.2$\%, standard deviation 2.2 points and range from $-5.4$\% to 4.0\%, so that refitting HGB with five uninformative columns moves the test-year RMSE by several percent in either direction. This spread is about two orders of magnitude larger than the linear-theory value \eqref{eq:ols} and is the empirical reason for the placebo criterion. Its 95th percentile, 2.7\%, almost coincides with the SESOI, and the A1 gain lies within the bulk of the placebo distribution (rank $p=0.29$). Fig.~\ref{fig:placebo}(b) shows that the A1 gain varies between $-28.8$\% (March) and 24.4\% (November) from month to month, whereas the A2 gain is positive in every month and exceeds 30\% in eight of them.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_placebo_folds.pdf}
+\caption{(a) Distribution of the test-year gains of 40 placebo refits (20 day-permuted weather, 20 persistent noise) with the A1 gain, the placebo 95th percentile and the SESOI; the A2 gain of 31.8\% lies far to the right of the panel. (b) Monthly gains of A1 and A2 over A0, with the 5--95\% range of placebo gains shaded.}
+\label{fig:placebo}
+\end{figure*}
+
+\subsection{Sensitivity to the Baseline}
+TABLE~\ref{tab:baseline} repeats the two weather contrasts on all three baselines. Oracle weather is worth 32--34\% whatever the baseline. Persistence weather is worth nothing against the two adequate baselines but appears to be worth 3.7\% ($p=0.007$) against $B_{\mathrm{lag}}$, the baseline that was worst in the pilot and on the test year. The apparent gain arises because the raw-lag model under-predicts weekday peaks when lagged counts fall outside the training range, and adding any extra columns changes the tree structure enough to reduce that error. In the first version of the protocol, which used $B_{\mathrm{lag}}$, a single noise placebo produced a gain of 4.3\% with a Holm-adjusted $p$ of 0.041, and the five noise seeds ranged from $-0.5$\% to 4.3\%. A weak baseline lets the approximation term in \eqref{eq:decomp} pass for information.
+
+\begin{table}[!t]
+\caption{Value of Weather Against Three Weather-Free Baselines (HGB)}
+\label{tab:baseline}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccc}
+\toprule
+Baseline & \multicolumn{2}{c}{RMSE} & \multicolumn{2}{c}{$g$ (\%) on 2012 [95\% CI]} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+ & pilot & 2012 & persistence & oracle \\
+\midrule
+$B_{\mathrm{cal}}$ (selected) & 71.05 & 91.19 & 0.32 [$-6.3$, 6.7] & 31.8 [26.5, 36.9] \\
+$B_{\mathrm{rel}}$ & 79.63 & 90.09 & 0.02 [$-2.7$, 2.5] & 34.0 [28.8, 39.3] \\
+$B_{\mathrm{lag}}$ (v1) & 79.76 & 106.49 & 3.68 [1.2, 6.5] & 32.2 [26.8, 37.8] \\
+\bottomrule
+\multicolumn{5}{p{8.0cm}}{\footnotesize One-sided DM $p$ for persistence weather: 0.461 ($B_{\mathrm{cal}}$), 0.493 ($B_{\mathrm{rel}}$), 0.007 ($B_{\mathrm{lag}}$); $p<10^{-4}$ for oracle weather on every baseline. v1: baseline of the first protocol version.}
+\end{tabular}
+\end{table}
+
+\subsection{Value as a Function of Forecast Quality}
+Fig.~\ref{fig:quality} traces the gain as synthetic forecast error grows. It falls from 31.8\% at zero error to 25.6\% at $k=2$, 17.0\% at $k=4$ and 6.4\% at $k=8$, and remains above both the SESOI and the placebo 95th percentile over the whole range examined. Persistence lies far below the curve, because weather 24~h earlier is a poor forecast of hourly conditions, particularly of rain timing. The source therefore has substantial value in the form of a forecast product and essentially none in the form of an observation archive used as persistence, a distinction that an ablation which only compared ``with'' and ``without'' weather, using observed values, would miss.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig3_forecast_quality.pdf}
+\caption{Gain over A0 when oracle weather is replaced by a synthetic forecast with persistent errors of scale $k$ (mean and range of three seeds), compared with the persistence forecast (A1), the SESOI and the placebo 95th percentile.}
+\label{fig:quality}
+\end{figure}
+
+\subsection{Where the Gains Arise}
+Fig.~\ref{fig:hetero} breaks the gains down by weather situation, day type and time of day. Oracle weather helps most on non-working days (36.8\%) and between 10:00 and 20:00 (34.7--36.4\%), when leisure trips, which are more sensitive to weather than commuting \cite{gebhart2014impact}, dominate, and least at night (11.7\%), when demand is low. Persistence weather shows a small positive gain only in rain or snow hours (5.9\%, 638 hours) and in the evening, and a loss on non-working days. A grouped permutation analysis of the A2 model fitted on 2011 data alone confirmed that the model relies on weather: permuting the weather block raised its 2012 RMSE by 33.6 (standard deviation 0.7 over 20 permutations) and permuting the calendar block by 95.7. These breakdowns are descriptive and were not part of the confirmatory family.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig4_heterogeneity.pdf}
+\caption{Gain of A1 and A2 over A0 by weather situation, day type and hour band on the 2012 test year. Subgroup analyses are exploratory.}
+\label{fig:hetero}
+\end{figure}
+
+\subsection{Leakage Probes}
+TABLE~\ref{tab:leak} shows how each leakage error would have changed the conclusions. Using the target's components (L1) produces an apparently excellent model with an RMSE 86\% below the honest one, and short lags (L2) halve it. Shuffled cross-validation (L3) lowers the RMSE of the same baseline from 91.19 to 41.12, because the model interpolates between neighbouring hours of the same day, and it also distorts the incremental value: the oracle weather gain falls from 31.8\% to 12.3\%, since the neighbouring hours already reveal much of the day's weather. Leakage therefore does not only inflate absolute accuracy; it can bias the measured value of a source in either direction.
+
+\begin{table}[!t]
+\caption{Effect of Deliberate Leakage on the Measured Results (HGB)}
+\label{tab:leak}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+Design & RMSE & $g$ A1 (\%) & $g$ A2 (\%) \\
+\midrule
+Correct design & 91.19 & 0.32 & 31.84 \\
+L1 casual + registered & 12.69 & -- & -- \\
+L2 lags of 1 and 2 h & 47.54 & -- & -- \\
+L3 shuffled 5-fold CV & 41.12 & $-1.75$ & 12.29 \\
+\bottomrule
+\multicolumn{4}{p{7.9cm}}{\footnotesize RMSE of the baseline model under each design. L3 is evaluated on its own out-of-fold predictions over 2011--2012.}
+\end{tabular}
+\end{table}
+
+\subsection{Cost}
+TABLE~\ref{tab:cost} lists the computational and data costs. The source adds five variables and 8{,}760 hourly records per year and raises single-thread fitting time over 12 folds from 17.8~s to about 22~s, an increase of 25\%; prediction latency remains of the order of 30~ms per 1{,}000 rows. Computational cost is therefore negligible relative to the RMSE scale of the problem, and the decision depends on acquisition and engineering costs through \eqref{eq:cost}. For A1 the lower bound of the absolute RMSE reduction is negative ($-5.7$ rentals per hour), so no positive cost can be justified. For a forecast product with error scale near $k=2$, the expected reduction is about 23 rentals per hour, and adoption is justified whenever $23\,c_e N_h$ exceeds the annual cost of the feed and its pipeline.
+
+\begin{table}[!t]
+\caption{Computational and Data Cost per Condition}
+\label{tab:cost}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcccc}
+\toprule
+Learner & Cond. & Features & Fit (s) & ms/1k rows & Records/yr \\
+\midrule
+HGB & A0 & 8 & 17.8 & 26.7 & -- \\
+HGB & A1 & 13 & 22.3 & 34.7 & 8{,}760 $\times$ 5 \\
+HGB & A2 & 13 & 22.1 & 28.6 & 8{,}760 $\times$ 5 \\
+Ridge & A0 & 8 & 0.65 & 12.9 & -- \\
+Ridge & A1 & 13 & 0.75 & 11.1 & 8{,}760 $\times$ 5 \\
+Ridge & A2 & 13 & 0.82 & 10.9 & 8{,}760 $\times$ 5 \\
+\bottomrule
+\multicolumn{6}{p{8.0cm}}{\footnotesize Fit: single-thread fitting time summed over 12 folds. ms/1k rows: prediction latency, measured during parallel execution and therefore indicative only. Records/yr: hourly records $\times$ variables added by the source.}
+\end{tabular}
+\end{table}
+
+\subsection{Simulation Study}
+Fig.~\ref{fig:sim}(a) shows the rejection rates under the two null settings. In the A/A setting, where the two arms are equally accurate in expectation, the naive paired $t$-test rejected in 41.3\% of replicates, the block bootstrap in 20.3\% and the DM test with HAC variance in 18.3\%, against a nominal 5\%. The fold-level Wilcoxon test rejected in 3.3\%. The placebo rank test rejected in 8.0\% and its conjunction with the DM test in 7.0\%, both about two Monte Carlo standard errors above the nominal rate. Under the nested null ($\beta=0$) the DM test rejected in 9.0\% and the DM-plus-placebo procedure in 5.5\%. The over-rejection of the DM test arises because each monthly refit draws new coefficient errors for the persistent noise columns, so a fitted model can be genuinely worse than its counterpart over a whole month; the HAC variance treats this as signal, in line with the estimation-uncertainty term of \cite{west1996asymptotic}.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig5_simulation.pdf}
+\caption{Monte Carlo validation. (a) Rejection rates at a nominal 5\% under the A/A null (equal expected accuracy) and the nested null (no weather effect); the shaded band is the 95\% Monte Carlo range around 5\%. (b) Rejection rates as the true weather effect $\beta$ grows; the mean observed gains at $\beta=0.04$, 0.08 and 0.12 were 0.7\%, 3.7\% and 7.8\%.}
+\label{fig:sim}
+\end{figure*}
+
+Fig.~\ref{fig:sim}(b) shows power. At $\beta=0.04$, a mean gain of 0.7\%, the DM-plus-placebo procedure detected the effect in 44.5\% of replicates and the Wilcoxon test in 22.3\%; at $\beta=0.12$, a mean gain of 7.8\%, both exceeded 86\%. The full practical criterion, which also requires the lower bound to exceed 3\%, detected the $\beta=0.12$ effect in 66.3\% of replicates, consistent with the pilot MDE: certifying practical significance requires a true gain well above the SESOI. Among the procedures with near-nominal size, DM combined with the placebo criterion offered the highest power at small effects, whereas the Wilcoxon test was the most conservative.
+
+\section{Discussion}
+
+\subsection{What Determines the Value of a Data Source}
+The experiment indicates that ``does weather help?'' has no single answer. The answer depends on the baseline, which determines how much of the measured gain is information rather than a repair of misspecification; on the learner, which determines how much of the information can be used; and above all on the form in which the source is available at decision time. Perfect weather would reduce day-ahead error by about a third, persistence weather by nothing that can be distinguished from noise, and realistic forecasts by amounts between these limits. This agrees with the decision-analytic view that a forecast is valuable only through the actions it changes \cite{katz1997economic}, and it means that the correct next experiment is to evaluate archived day-ahead forecasts as A1, not to add more observed weather variables.
+
+All conclusions concern predictive association. Weather is a plausible cause of ridership changes, and the dose-like pattern in Fig.~\ref{fig:hetero} is consistent with that, but the design does not identify causal effects \cite{pearl2009causality}: it shows that weather information reduces forecast error, not by how much a change in weather would change demand. The distinction matters, for example, when the forecast is used to plan interventions that themselves depend on weather.
+
+\subsection{Recommendations for Data-Source Ablations}
+The results support six practical rules. Select the baseline by a rule applied to pilot data, and include simple and naive references so that an inadequate baseline is visible. Define every feature by its availability time, and evaluate the source in the form in which it will be delivered. Use temporal splits with a purge gap and run at least one deliberately leaky design to show what the honest design protects against. Report the gain with an interval and a test that respects dependence, and add refit-level evidence, either a fold-level test or a placebo distribution, because conditional tests ignore estimation variability. Fix a SESOI and a power target before testing, and report equivalence when it holds. Finally, express the decision as a net benefit that includes acquisition and maintenance costs \cite{sculley2015hidden}.
+
+\subsection{Limitations}
+The study has five specific limitations. First, it uses one public data set from one city over two years; the sizes of the weather effects do not transfer, although the design does. Second, the forecast-quality sweep relies on a synthetic error model whose errors are Gaussian and independent of the weather regime, whereas real forecast errors are larger for precipitation timing and for extreme conditions; the reported curve is therefore an optimistic envelope for any given temperature accuracy. Third, the confirmatory year provides an MDE of about 8\% against zero and 11\% for the practical criterion, so a true gain near the SESOI could not have been certified, and the A1 result is inconclusive rather than negative. Fourth, the placebos are not exactly exchangeable with real weather, and the simulation showed the placebo rank test about two standard errors above its nominal level; the criterion should be read as a calibration device rather than an exact test. Fifth, hyperparameters were fixed rather than tuned; tuning each condition in nested temporal validation could shift absolute errors and, through the approximation term, the measured gains.
+
+\subsection{Threats to Validity}
+\textit{Internal validity.} The most serious threat arose during the study itself. The first version of the plan fixed $B_{\mathrm{lag}}$ as the baseline without a pilot adequacy check and used five placebo seeds. Running it on 2012 showed that $B_{\mathrm{lag}}$ was worse than calendar-only and that a noise placebo was ``significant'', which revealed the omission. The plan was amended to add the pilot-based baseline rule and the 40-refit placebo distribution, and the amended plan was frozen before being run. The selection rule uses only 2011 data and chooses the same baseline whatever the 2012 results, but the decision to add the rule was taken after seeing test-year output, which is a researcher degree of freedom; both versions are reported (TABLE~\ref{tab:baseline} and the archived version-1 results) so that readers can judge it. \textit{Statistical conclusion validity.} The DM test is anti-conservative under refitting, as the simulation showed, which is why it is never used alone; Holm adjustment covers the confirmatory family but not the exploratory subgroup analyses. \textit{Construct validity.} RMSE weights large errors heavily and suits repositioning decisions driven by peaks; a cost-weighted or asymmetric loss would require a different elicited functional \cite{gneiting2011making}. \textit{External validity.} One system, one city and one weather station were studied, and the period ends in 2012.
+
+\section{Conclusion}
+This paper presented and executed an experimental design for deciding whether an additional data source improves predictive performance. The design fixes the baseline by a pilot rule, distinguishes deployable from oracle forms of the source, uses negative and placebo controls to separate information from the mechanics of adding features, enforces availability and temporal leakage controls, and combines a dependence-robust test with refit-level evidence, a SESOI and a cost condition. On day-ahead bike-sharing demand, weather known at forecast time added nothing measurable, whereas perfect weather reduced error by about one third, and an inadequate baseline or a shuffled split would each have produced a different and misleading conclusion. A simulation with known effects showed that tests which ignore dependence or refit variability reject true nulls far more often than their nominal level.
+
+Future work will evaluate archived numerical weather forecasts in place of the synthetic sweep, extend the placebo calibration to nested temporal tuning, and apply the protocol to sources of other types, such as event calendars or mobility data, and to classification tasks with proper scoring rules.
+
+\section*{Reproducibility Statement}
+The submission includes executable Python code (\texttt{code/}), a README with step-by-step instructions, the exact package versions (\texttt{requirements.txt}), the frozen analysis plan (\texttt{results/preregistration.json}), the archived first-version results and all raw result tables. The command \texttt{bash run\_all.sh} downloads the data, verifies its checksum, and regenerates every number, table and figure in about 20 minutes on a 16-core laptop. All random seeds are fixed.
+
+\section*{Data Availability Statement}
+The Bike Sharing data set is publicly available from the UCI Machine Learning Repository (\url{https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset}) under a CC~BY~4.0 license \cite{fanaee2013event}. Synthetic data are generated by the included scripts.
+
+\section*{Ethics Statement}
+The study uses publicly released, aggregated hourly counts that contain no personal or identifiable information. No human participants were recruited and no ethical approval was required.
+
+\section*{Author Contributions}
+K.~Budime: conceptualization, methodology, software, formal analysis, investigation, visualization, writing (original draft, review and editing).
+
+\section*{Conflict of Interest and Funding}
+The author declares no conflict of interest. This work received no external funding.
+
 \balance
 \bibliographystyle{IEEEtran}
 \bibliography{references}
