@@ -7,3 +7,7 @@ paper/*.log
 paper/*.bbl
 paper/*.blg
 paper/*.out
+figures_src/fig1_3d/out/
+figures_src/_rejected/
+figures_src/**/__pycache__/
+paper/figures/*.svg

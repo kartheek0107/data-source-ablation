@@ -1,0 +1,119 @@
+% Fig. 1 overlay: vector text, badges, cards and legend over the Blender render (scene.py).
+% Build: ./run.sh preview|final ; python3 compose_overlay.py ... ; tectonic -X compile figure.tex
+\documentclass[10pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{tikz,pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,calc,patterns}
+\newcommand{\FIGW}{7.16in}
+\newcommand{\ASPECT}{1.8}
+\newcommand{\OUT}{out}
+\newcommand{\MODE}{final}
+\definecolor{kblue}{RGB}{0,119,187}   \definecolor{kcyan}{RGB}{51,187,238} \definecolor{kteal}{RGB}{0,153,136}
+\definecolor{korange}{RGB}{238,119,51}\definecolor{kred}{RGB}{204,51,17}   \definecolor{kmag}{RGB}{238,51,119}
+\definecolor{kink}{RGB}{38,42,50}     \definecolor{kslate}{RGB}{96,106,120}\definecolor{kmist}{RGB}{150,160,174}
+\definecolor{kghost}{RGB}{70,120,185} \definecolor{kpurple}{RGB}{120,84,176}
+\pgfplotsset{ax/.style={scale only axis,tick label style={font=\scriptsize},label style={font=\scriptsize},
+  tick align=outside,major tick length=1.6pt,axis line style={kink,line width=0.4pt},tick style={kink,line width=0.4pt}}}
+\newcommand{\symsolid}[1]{\draw[#1,line width=2.2pt,-{Stealth[length=4pt,width=5pt]}] (0,0) -- (0.032,0);}
+\newcommand{\symdash}[2][2.0pt]{\draw[#2,line width=#1,dash pattern=on 3.4pt off 2.2pt,line cap=round,-{Stealth[length=4pt,width=5pt]}] (0,0) -- (0.032,0);}
+\newcommand{\symbar}{\fill[kred!22] (0.004,-0.012) rectangle (0.026,0.016);\draw[kred,line width=0.8pt] (0.004,-0.012) rectangle (0.026,0.016);
+  \draw[kred,line width=1.0pt,densely dashed] (-0.004,0.002) -- (0.014,0.002);\fill[kred] (0.014,0.002) circle (1.3pt);}
+\begin{document}
+\footnotesize
+\begin{tikzpicture}[x=\FIGW,y=\FIGW/\ASPECT,
+  lab/.style={fill=white,fill opacity=0.84,text opacity=1,rounded corners=1.5pt,inner sep=1.3pt},
+  lead/.style={draw=kink!65,line width=0.35pt},
+  num/.style={circle,fill=kink,text=white,inner sep=0pt,minimum size=8.6pt,font=\scriptsize\bfseries},
+  flow/.style={-{Stealth[length=4pt,width=3.2pt]},draw=kslate,line width=0.55pt},
+  card/.style={draw=kmist!85,line width=0.45pt,rounded corners=2.5pt,fill=white}]
+\node[anchor=south west,inner sep=0] at (0,0) {\includegraphics[width=\FIGW]{\OUT/scene_\MODE.jpg}};
+\input{\OUT/anchors_\MODE.tex}
+
+% ------------------------------------------------------------------ cards
+\draw[card] (0.006,0.650) rectangle (0.214,0.994);     % example day
+\draw[card] (0.006,0.012) rectangle (0.262,0.262);     % legend
+\draw[card] (0.676,0.012) rectangle (0.994,0.252);     % information timeline
+
+% ------------------------------------------------------------------ scene labels and story badges
+\node[lab,anchor=south,font=\footnotesize\bfseries] at ($(srv)+(0,0.036)$) {forecasting model};
+% 1 demand at docks
+\node[num] (s1) at ($(dock1)+(0.062,-0.050)$) {1};
+\node[lab,anchor=west,align=left] at ($(s1.east)+(0.002,0)$) {hourly demand $y_t$\\[-1pt]at bike-share docks};
+% 2 known at the origin
+\node[lab,anchor=east,text=korange!85!black,align=right] (l2) at (0.226,0.585) {weather observed\\[-1pt]at origin $o$ (A1)};
+\node[num] (s2) at ($(l2.north west)+(-0.004,-0.002)$) {2};
+\draw[lead] (l2.east) -- ($(stascr)+(-0.004,-0.010)$);
+\node[lab,anchor=east,text=kblue] at ($(cal)+(-0.022,0.010)$) {calendar};
+\node[lab,anchor=north,text=kblue,align=center] at ($(demmid)+(0.020,-0.012)$) {demand history\\[-1pt]up to $o$};
+% 3 oracle weather at the target hour
+\node[num] (s3) at ($(cloudl)+(-0.150,0.030)$) {3};
+\node[lab,anchor=west,text=kghost,align=left] at ($(s3.east)+(0.002,0)$) {weather at hour $t$:\\[-1pt]oracle only (A2)};
+% 4 placebo sources
+\node[num] (s4) at ($(deck)+(0.004,0.082)$) {4};
+\node[lab,anchor=west,text=kpurple,align=left] at ($(s4.east)+(0.002,0)$) {placebo: shuffled\\[-1pt]days, noise (A3, A4)};
+% 5 leakage barrier
+\node[num] (s5) at ($(barrier)+(0.020,0.046)$) {5};
+\node[lab,anchor=west,text=kred,align=left] at ($(s5.east)+(0.002,0)$) {leakage barrier\\[-1pt](L1, L2)};
+% 6 decision
+\node[num] (s6) at ($(van)+(-0.110,-0.066)$) {6};
+\node[lab,anchor=west,text=kteal!85!black,align=left] at ($(s6.east)+(0.002,0)$) {forecast $\hat y_t$ drives\\[-1pt]overnight repositioning};
+\draw[flow] ($(s3.west)+(-0.004,0)$) to[out=180,in=10] (0.216,0.930);
+
+% ------------------------------------------------------------------ card: one real test day
+\node[num] (c3) at (0.019,0.975) {3};
+\node[anchor=west,inner sep=1pt] at ($(c3.east)+(0.002,0)$) {26 Dec 2012, 16 h of rain};
+\node[anchor=west,inner sep=1pt,font=\scriptsize] at (0.014,0.940) {daily RMSE: \textcolor{kslate}{A0} 125, \textcolor{korange!85!black}{A1} 128, \textcolor{kghost}{A2} 65};
+\coordinate (cardA) at (0.056,0.716);
+\begin{axis}[ax,at={(cardA)},anchor=south west,width=1.02in,height=0.74in,xmin=0,xmax=23,ymin=0,ymax=430,
+  xtick={0,6,12,18,23},ytick={0,100,200,300},xlabel={hour},ylabel={rentals per hour},xlabel style={yshift=4pt},ylabel style={yshift=-1pt}]
+  \addplot[kslate,line width=0.7pt] table[col sep=comma,x=hr,y=A0] {data/day_20121226.csv};
+  \addplot[korange,line width=0.8pt,dashed] table[col sep=comma,x=hr,y=A1] {data/day_20121226.csv};
+  \addplot[kghost,line width=0.8pt,dash pattern=on 1.5pt off 1pt] table[col sep=comma,x=hr,y=A2] {data/day_20121226.csv};
+  \addplot[kink,line width=0.9pt] table[col sep=comma,x=hr,y=y] {data/day_20121226.csv};
+  \begin{scope}[font=\scriptsize]
+    \draw[kink,line width=0.9pt] (axis cs:9.6,405) -- (axis cs:11.6,405) node[right,inner sep=1pt,text=kink] {observed};
+    \draw[kslate,line width=0.7pt] (axis cs:9.6,372) -- (axis cs:11.6,372) node[right,inner sep=1pt,text=kslate] {A0};
+    \draw[korange,line width=0.8pt,dashed] (axis cs:9.6,339) -- (axis cs:11.6,339) node[right,inner sep=1pt,text=korange!85!black] {A1};
+    \draw[kghost,line width=0.8pt,dash pattern=on 1.5pt off 1pt] (axis cs:9.6,306) -- (axis cs:11.6,306) node[right,inner sep=1pt,text=kghost] {A2};
+  \end{scope}
+\end{axis}
+
+% ------------------------------------------------------------------ equation card
+\node[card,anchor=north east,inner sep=3.2pt,align=left] at (0.994,0.994)
+  {\tikz[baseline=-0.6ex]\node[num]{2}; admissible: $x_t\in\mathcal F_{t-h},\ h=24$\,h\\[2pt]
+   \tikz[baseline=-0.6ex]\node[num]{3}; $g=100\bigl(1-\mathrm{RMSE}_T/\mathrm{RMSE}_{\mathrm{A0}}\bigr)$\\[2pt]
+   \tikz[baseline=-0.6ex]\node[num]{4}; $\hat g>q_{95}$ of placebo gains\\[2pt]
+   \tikz[baseline=-0.6ex]\node[num]{6}; adopt if $p_{\mathrm{Holm}}<\alpha,\ \ell>\delta,\ \hat g>q_{95}$};
+
+% ------------------------------------------------------------------ legend
+\begin{scope}[shift={(0.020,0.036)}]
+  \def\dy{0.037}
+  \begin{scope}[yshift=5*\dy*\FIGW/\ASPECT]\symsolid{kblue}\node[anchor=west] at (0.038,0) {calendar, demand history (A0)};\end{scope}
+  \begin{scope}[yshift=4*\dy*\FIGW/\ASPECT]\symsolid{korange}\node[anchor=west] at (0.038,0) {weather at the origin (A1)};\end{scope}
+  \begin{scope}[yshift=3*\dy*\FIGW/\ASPECT]\symdash{kghost}\node[anchor=west] at (0.038,0) {weather at hour $t$, oracle (A2)};\end{scope}
+  \begin{scope}[yshift=2*\dy*\FIGW/\ASPECT]\symdash[1.6pt]{kpurple}\node[anchor=west] at (0.038,0) {placebo source (A3, A4)};\end{scope}
+  \begin{scope}[yshift=1*\dy*\FIGW/\ASPECT]\symbar\node[anchor=west] at (0.038,0) {inadmissible input, blocked};\end{scope}
+  \begin{scope}[yshift=0]\symsolid{kteal}\node[anchor=west] at (0.038,0) {forecast to decision};\end{scope}
+\end{scope}
+
+% ------------------------------------------------------------------ information timeline card
+\begin{scope}[shift={(0.690,0.040)}]
+  \node[anchor=north west,inner sep=1pt] at (0,0.200) {What is known when the forecast is issued};
+  \fill[kblue!10] (0.012,0.046) rectangle (0.190,0.116);
+  \fill[kred!10] (0.190,0.046) rectangle (0.276,0.116);
+  \draw[kink,line width=0.5pt,-{Stealth[length=3pt]}] (0.012,0.046) -- (0.296,0.046);
+  \draw[kink,line width=0.6pt] (0.190,0.036) -- (0.190,0.126);
+  \draw[kink,line width=0.6pt] (0.276,0.036) -- (0.276,0.126);
+  \node[font=\scriptsize,anchor=north,inner sep=1pt] at (0.190,0.034) {$o=t-24$\,h};
+  \node[font=\scriptsize,anchor=north,inner sep=1pt] at (0.276,0.034) {$t$};
+  \node[font=\scriptsize,anchor=west,text=kblue,inner sep=1pt,align=left] at (0.016,0.093) {calendar, demand $\le o$};
+  \node[font=\scriptsize,anchor=west,text=korange!85!black,inner sep=1pt] at (0.016,0.064) {weather at $o$ (A1)};
+  \node[font=\scriptsize,anchor=east,text=kred,inner sep=1pt,align=right] at (0.272,0.093) {L1, L2};
+  \node[font=\scriptsize,anchor=east,text=kghost,inner sep=1pt] at (0.272,0.064) {A2};
+  \node[font=\scriptsize,anchor=south,text=kblue,inner sep=1pt] at (0.101,0.120) {admissible};
+  \node[font=\scriptsize,anchor=south,text=kred,inner sep=1pt] at (0.233,0.120) {not admissible};
+\end{scope}
+\end{tikzpicture}
+\end{document}
