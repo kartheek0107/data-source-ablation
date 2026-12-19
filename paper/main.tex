@@ -9,8 +9,6 @@
 \usepackage{cite}
 \usepackage{url}
 \usepackage{xcolor}
-\usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta,calc,fit}
 \usepackage[hidelinks]{hyperref}
 \usepackage{balance}
 
@@ -70,6 +68,15 @@ Equivalence testing through two one-sided tests \cite{schuirmann1987comparison} 
 Prior work supplies tests, leakage taxonomies and equivalence logic, but applied evaluations of a new data source usually report a single validation gain against a baseline chosen informally, ignore the variability that refitting a flexible model with a different feature set introduces, and leave practical relevance and cost to the reader. The present work combines these elements into one protocol for the adoption decision, adds a baseline-selection rule and a placebo distribution motivated by an explicit decomposition of the measured gain, and checks the size and power of the resulting comparison by simulation under the dependence structure of the application.
 
 \section{Problem Formulation}
+
+Fig.~\ref{fig:system} summarizes the decision problem studied in this paper and the information that is available when a forecast is issued.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_system.pdf}
+\caption{Decision problem and the information available when the forecast is issued (schematic, not to scale). (1) Hourly demand $y_t$ is observed at the bike-share docks. (2) At the origin $o=t-24$~h, the calendar, the demand history and the weather observed at $o$ (condition A1) are admissible inputs to the forecasting model. (3) Weather at the target hour is known only to an oracle (A2) and bounds the value of any weather forecast. (4) Placebo sources without information (A3, A4) test whether extra columns alone change the error. (5) Same-hour rental counts and short lags are blocked as leakage (L1, L2). (6) The day-ahead forecast drives overnight repositioning. The inset shows one test day, 26 December 2012, the 2012 working day with the most hours of rain or snow (16): the daily RMSE was 125 (A0), 128 (A1) and 65 rentals per hour (A2), yet all three forecasts over-predict the post-Christmas demand (441 rentals observed against 1,666 forecast by A2), a calendar effect that none of the features captures.}
+\label{fig:system}
+\end{figure*}
 
 \subsection{Information Sets and Leakage}
 Let $Y_t$ be the quantity to be predicted at time $t$, and let a forecast be issued at origin $o=t-h$ with lead time $h$. Denote by $\F_{o}$ the information available at the origin. The baseline uses features $B_t$ and the candidate source contributes $S_t$. A feature is \emph{admissible} if it is $\F_{t-h}$-measurable, and any inadmissible feature constitutes leakage in the sense of \cite{kaufman2012leakage}. The definition covers target leakage (a component of $Y_t$ used as input), availability leakage (a lag shorter than $h$) and split leakage (training on observations later than the evaluated ones). It also makes explicit that the same physical variable may enter in admissible and inadmissible versions: weather observed at $t$ is inadmissible at $h=24$ h, whereas weather observed at $t-h$, a persistence forecast, is admissible.
@@ -136,49 +143,8 @@ with $\mathrm{SE}(\hat g)$ projected from the pilot by $\sqrt{n_{\mathrm{pilot}}
 
 \begin{figure*}[!t]
 \centering
-\begin{tikzpicture}[
-  font=\footnotesize, >=Stealth,
-  stage/.style={draw, rounded corners=2pt, align=left, inner sep=4pt, text width=3.55cm, minimum height=2.55cm, fill=#1},
-  stage/.default=white,
-  lab/.style={font=\footnotesize\bfseries, anchor=south west, inner sep=1pt}]
-\node[stage=blue!6] (s0) {\textit{Pilot, 2011 only}\\[1pt]
-  $\bullet$ candidate baselines without $S$\\
-  $\bullet$ select $B^\ast$ = lowest pilot RMSE\\
-  $\bullet$ paired variance $\rightarrow$ MDE\\
-  $\bullet$ freeze plan, SESOI, data hash};
-\node[stage=orange!8, right=0.32cm of s0] (s1) {\textit{Test year 2012}\\[1pt]
-  $\bullet$ 12 expanding monthly folds\\
-  $\bullet$ 24-h purge, admissible features\\
-  $\bullet$ A0--A4, sweep $S(k)$\\
-  $\bullet$ leakage probes L1--L3};
-\node[stage=teal!8, right=0.32cm of s1] (s2) {\textit{Inference}\\[1pt]
-  $\bullet$ DM--HAC--HLN, Holm\\
-  $\bullet$ block bootstrap interval\\
-  $\bullet$ Wilcoxon on folds\\
-  $\bullet$ placebo $q_{95}$ (40 refits)};
-\node[stage=red!6, right=0.32cm of s2] (s3) {\textit{Decision}\\[1pt]
-  $\bullet$ $p_{\mathrm{Holm}}<0.05$\\
-  $\bullet$ lower bound $\ell>\delta=3\%$\\
-  $\bullet$ $\hat g>q_{95}$ of placebos\\
-  $\bullet$ net benefit $>0$ after cost};
-\node[lab] at (s0.north west) {Stage 0};
-\node[lab] at (s1.north west) {Stage 1};
-\node[lab] at (s2.north west) {Stage 2};
-\node[lab] at (s3.north west) {Stage 3};
-\foreach \a/\b in {s0/s1,s1/s2,s2/s3} \draw[->, thick] (\a.east) -- (\b.west);
-% information timeline
-\begin{scope}[yshift=-2.35cm, xshift=-1.9cm]
-\fill[blue!10] (0,0) rectangle (9.0,0.42);
-\fill[red!10] (9.0,0) rectangle (13.4,0.42);
-\draw[->] (0,0) -- (16.4,0) node[right] {time};
-\draw (9.0,-0.08) -- (9.0,0.5) node[above] {origin $o=t-24$ h};
-\draw (13.4,-0.08) -- (13.4,0.5) node[above] {target hour $t$};
-\node[align=center] at (4.5,-0.5) {admissible: calendar, demand lags $\le o$,\\ weather observed at origin (A1)};
-\node[align=center] at (11.2,-0.5) {inadmissible: weather at $t$ (A2),\\ lags of 1--2 h (L2)};
-\node[align=center] at (15.0,-0.5) {at $t$: casual and\\ registered counts (L1)};
-\end{scope}
-\end{tikzpicture}
-\caption{Experimental protocol. The test year is not used until the analysis plan is frozen in Stage~0. The lower strip shows the information available at the forecast origin for a target hour $t$ and where each condition and leakage probe sits relative to it.}
+\includegraphics[width=\textwidth]{figures/fig2_architecture.pdf}
+\caption{Experimental architecture. (a) Feature code and the availability check, which admits a feature only if it is known at the origin $o$; A2 enters only as an oracle upper bound, and L1 and L2 only as leakage probes. (b) The baseline is chosen on the 2011 pilot by the lowest RMSE (calendar only, 71.1), and the confirmatory year is evaluated on 12 expanding monthly folds with a 24~h purge gap. (c) Every ablation lane is fitted by the same learner with fixed settings, and the 40 refits of A3 and A4 form the placebo reference. (d) Statistical comparison, simplified from the released code. (e) Decision gates: A1 stops at the first gate, whereas A2 passes all four.}
 \label{fig:protocol}
 \end{figure*}
 
@@ -305,7 +271,7 @@ Fig.~\ref{fig:placebo}(a) shows the 40 placebo gains. They have mean $-1.2$\%, s
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=\textwidth]{figures/fig2_placebo_folds.pdf}
+\includegraphics[width=\textwidth]{figures/fig3_placebo_folds.pdf}
 \caption{(a) Distribution of the test-year gains of 40 placebo refits (20 day-permuted weather, 20 persistent noise) with the A1 gain, the placebo 95th percentile and the SESOI; the A2 gain of 31.8\% lies far to the right of the panel. (b) Monthly gains of A1 and A2 over A0, with the 5--95\% range of placebo gains shaded.}
 \label{fig:placebo}
 \end{figure*}
@@ -338,7 +304,7 @@ Fig.~\ref{fig:quality} traces the gain as synthetic forecast error grows. It fal
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{figures/fig3_forecast_quality.pdf}
+\includegraphics[width=\columnwidth]{figures/fig4_forecast_quality.pdf}
 \caption{Gain over A0 when oracle weather is replaced by a synthetic forecast with persistent errors of scale $k$ (mean and range of three seeds), compared with the persistence forecast (A1), the SESOI and the placebo 95th percentile.}
 \label{fig:quality}
 \end{figure}
@@ -348,7 +314,7 @@ Fig.~\ref{fig:hetero} breaks the gains down by weather situation, day type and t
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{figures/fig4_heterogeneity.pdf}
+\includegraphics[width=\columnwidth]{figures/fig5_heterogeneity.pdf}
 \caption{Gain of A1 and A2 over A0 by weather situation, day type and hour band on the 2012 test year. Subgroup analyses are exploratory.}
 \label{fig:hetero}
 \end{figure}
@@ -404,7 +370,7 @@ Fig.~\ref{fig:sim}(a) shows the rejection rates under the two null settings. In 
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=\textwidth]{figures/fig5_simulation.pdf}
+\includegraphics[width=\textwidth]{figures/fig6_simulation.pdf}
 \caption{Monte Carlo validation. (a) Rejection rates at a nominal 5\% under the A/A null (equal expected accuracy) and the nested null (no weather effect); the shaded band is the 95\% Monte Carlo range around 5\%. (b) Rejection rates as the true weather effect $\beta$ grows; the mean observed gains at $\beta=0.04$, 0.08 and 0.12 were 0.7\%, 3.7\% and 7.8\%.}
 \label{fig:sim}
 \end{figure*}

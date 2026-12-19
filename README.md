@@ -90,6 +90,10 @@ paper/
   references.bib
   main.pdf
 
+figures_src/
+  fig1_3d/   # Fig. 1 scene (Blender) and vector overlay
+  fig2_2d/   # Fig. 2 generator (Python -> Inkscape)
+
 run_all.sh
 requirements.txt
 ```

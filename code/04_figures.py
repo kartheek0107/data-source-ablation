@@ -61,7 +61,7 @@ ax[1].set_ylabel("Relative RMSE reduction (%)")
 ax[1].set_xlabel("Test month, 2012\n(b)")
 ax[1].legend(loc="lower center", ncol=3, bbox_to_anchor=(0.5, 1.0))
 fig.tight_layout(w_pad=1.5)
-fig.savefig(FIG / "fig2_placebo_folds.pdf")
+fig.savefig(FIG / "fig3_placebo_folds.pdf")
 plt.close(fig)
 
 # ---------------------------------------------------------------- Fig. 4
@@ -76,7 +76,7 @@ ax.set_xlabel(r"Forecast-error scale $k$ (1 = 1 $^\circ$C temperature error)")
 ax.set_ylabel("Relative RMSE reduction (%)")
 ax.set_ylim(-2, 36)
 ax.legend(loc="upper right")
-fig.savefig(FIG / "fig3_forecast_quality.pdf")
+fig.savefig(FIG / "fig4_forecast_quality.pdf")
 plt.close(fig)
 
 # ---------------------------------------------------------------- Fig. 5
@@ -117,7 +117,7 @@ ax[1].set_ylabel("Rejection rate")
 ax[1].set_ylim(0, 1.02)
 ax[1].legend(loc="center left", bbox_to_anchor=(1.01, 0.5), ncol=1, fontsize=6.5)
 fig.tight_layout(w_pad=1.2)
-fig.savefig(FIG / "fig5_simulation.pdf")
+fig.savefig(FIG / "fig6_simulation.pdf")
 plt.close(fig)
 
 # ---------------------------------------------------------------- Fig. 6
@@ -142,6 +142,6 @@ for yv in (2.5, 4.5):
     ax.axhline(yv, color=TOL["grey"], lw=0.5)
 ax.set_xlabel("Relative RMSE reduction vs. A0 (%)")
 ax.legend(loc="lower center", ncol=3, bbox_to_anchor=(0.5, 1.0))
-fig.savefig(FIG / "fig4_heterogeneity.pdf")
+fig.savefig(FIG / "fig5_heterogeneity.pdf")
 plt.close(fig)
 print("figures written to", FIG)
